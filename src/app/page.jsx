@@ -3,6 +3,8 @@
 
 import { useState, useRef, useEffect } from "react";
 import styles from "./page.module.css";
+import { onAuthStateChanged, signInWithEmailAndPassword, signOut } from "firebase/auth";
+import { getClientAuth } from "@/lib/firebase-client";
 
 export default function Home() {
   const [input, setInput] = useState("");
@@ -10,6 +12,9 @@ export default function Home() {
   const [loading, setLoading] = useState(false);
   const scrollRef = useRef(null);
   const inputRef = useRef(null);
+  const [user, setUser] = useState(undefined); // undefined = cargando, null = sin sesión
+
+  useEffect(() => onAuthStateChanged(getClientAuth(), (u) => setUser(u)), []);
 
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
@@ -34,7 +39,10 @@ export default function Home() {
     try {
       const res = await fetch("/api/filter", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${await user.getIdToken()}`,
+        },
         body: JSON.stringify({ message: text, historial }),
       });
       const data = await res.json().catch(() => ({}));
@@ -52,11 +60,17 @@ export default function Home() {
     }
   };
 
+  if (user === undefined) return <div className={styles.page} />;
+  if (!user) return <Login />;
+
   return (
     <div className={styles.page}>
       <header className={styles.header}>
         <h1 className={styles.title}>🏥 Consulta Clínica</h1>
         <p className={styles.subtitle}>Pacientes, facturas, siniestros, UTI o cirugías</p>
+        <button type="button" onClick={() => signOut(getClientAuth())} className={styles.subtitle}>
+          Cerrar sesión
+        </button>
       </header>
 
       <div ref={scrollRef} className={styles.history}>
@@ -66,7 +80,7 @@ export default function Home() {
             <ul>
               <li>&ldquo;¿Cuántas facturas hay de IAPS ART?&rdquo;</li>
               <li>&ldquo;¿Qué pacientes están en UTI ahora?&rdquo;</li>
-              <li>&ldquo;Busca al paciente con DNI 25620629&rdquo;</li>
+              <li>&ldquo;Busca al paciente con DNI 12345678&rdquo;</li>
             </ul>
           </div>
         )}
@@ -116,6 +130,63 @@ export default function Home() {
             </svg>
           </button>
         </div>
+      </form>
+    </div>
+  );
+}
+
+function Login() {
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState("");
+  const [enviando, setEnviando] = useState(false);
+
+  const entrar = async (e) => {
+    e.preventDefault();
+    setError("");
+    setEnviando(true);
+    try {
+      await signInWithEmailAndPassword(getClientAuth(), email.trim(), password);
+    } catch {
+      setError("Email o contraseña incorrectos.");
+    } finally {
+      setEnviando(false);
+    }
+  };
+
+  return (
+    <div className={styles.page}>
+      <header className={styles.header}>
+        <h1 className={styles.title}>🏥 Consulta Clínica</h1>
+        <p className={styles.subtitle}>Iniciá sesión con tu usuario de la clínica</p>
+      </header>
+      <form onSubmit={entrar} className={styles.form}>
+        <div className={styles.inputWrapper}>
+          <input
+            type="email"
+            autoComplete="username"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            placeholder="Email"
+            className={styles.input}
+            required
+          />
+        </div>
+        <div className={styles.inputWrapper}>
+          <input
+            type="password"
+            autoComplete="current-password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            placeholder="Contraseña"
+            className={styles.input}
+            required
+          />
+          <button type="submit" disabled={enviando} aria-label="Entrar" className={styles.sendButton}>
+            →
+          </button>
+        </div>
+        {error && <p className={styles.bubbleError}>{error}</p>}
       </form>
     </div>
   );

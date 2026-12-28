@@ -2,7 +2,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { ENTITY_SCHEMA, ENTITY_KEYS } from "@/lib/entity-schema";
-import { getEntityData } from "@/lib/firebase-admin";
+import { getEntityData, verificarUsuario } from "@/lib/firebase-admin";
 
 const filterSchema = z.object({
 	entidad: z.enum(ENTITY_KEYS),
@@ -177,6 +177,17 @@ async function callGoogleWithFallback({ apiKey, prompt, responseSchema }) {
 
 export async function POST(request) {
 	try {
+		// Sin sesión válida, activa y con rol no se lee nada de la base.
+		const usuario = await verificarUsuario(request);
+		if (usuario.error) {
+			return NextResponse.json({ error: usuario.error }, { status: usuario.status });
+		}
+
+		const largo = Number(request.headers.get("content-length") || 0);
+		if (largo > 20000) {
+			return NextResponse.json({ error: "La consulta es demasiado larga." }, { status: 413 });
+		}
+
 		const { message, historial } = await request.json();
 		// historial: array de los últimos `filters` ya resueltos en la
 		// conversación (los manda el front-end), para permitir preguntas
